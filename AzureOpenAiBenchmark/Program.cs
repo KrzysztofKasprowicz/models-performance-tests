@@ -58,7 +58,7 @@ void OnCallCompleted(ModelBenchmark benchmark, CallResult result)
         current = completed;
     }
 
-    var label = $"{benchmark.Region,-4} {benchmark.Deployment,-14} {benchmark.ReasoningEffort,-6} {benchmark.Scenario}";
+    var label = $"{benchmark.Region,-4} {benchmark.Deployment,-20} {benchmark.ReasoningEffort,-6} {benchmark.Scenario}";
     var status = result.FailedStatusCode.HasValue
         ? $"FAILED (HTTP {result.FailedStatusCode}) after {result.TotalResponseTime.TotalMilliseconds,8:F1} ms"
         : result.TimedOut
@@ -67,7 +67,7 @@ void OnCallCompleted(ModelBenchmark benchmark, CallResult result)
               $"Total={result.TotalResponseTime.TotalMilliseconds,8:F1} ms  " +
               $"Length={result.ResponseLength,5} chars";
 
-    Console.WriteLine($"[{current,4}/{totalCalls}] {label,-43} {status}");
+    Console.WriteLine($"[{current,4}/{totalCalls}] {label,-49} {status}");
 }
 
 var stopwatch = System.Diagnostics.Stopwatch.StartNew();

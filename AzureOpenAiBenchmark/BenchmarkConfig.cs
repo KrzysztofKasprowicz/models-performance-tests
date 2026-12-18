@@ -17,6 +17,8 @@ public static class BenchmarkConfig
     [
         "gpt-6-luna",
         "gpt-6.1-terra",
+        "gpt-6-luna-global",
+        "gpt-6.1-terra-global",
     ];
 
     public static readonly string[] ReasoningEfforts = ["none", "low", "medium"];

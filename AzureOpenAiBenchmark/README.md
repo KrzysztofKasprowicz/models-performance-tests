@@ -11,8 +11,9 @@ capturing two timing metrics per call.
 Matrix (`BenchmarkConfig`): regions × deployments × reasoning effort × scenario.
 
 - Regions: every `AzureFoundry:Regions:<region>` user secret (see below).
-- Deployments: `gpt-6-luna`, `gpt-6.1-terra` — the same deployment names
-  must exist in every region.
+- Deployments: `gpt-6-luna`, `gpt-6.1-terra` (DataZoneStandard) and
+  `gpt-6-luna-global`, `gpt-6.1-terra-global` (GlobalStandard) — the same
+  deployment names must exist in every region.
 - Reasoning effort: `none`, `low`, `medium`.
 - Scenarios: single-turn (12 iterations × 2 parallel calls) and multi-turn
   (8 iterations × 1 conversation × 3 turns).
@@ -21,15 +22,15 @@ Matrix (`BenchmarkConfig`): regions × deployments × reasoning effort × scenar
 Each region is called through its own endpoint
 `https://<resource>.services.ai.azure.com/` with `AzureCliCredential`.
 
-Current deployments (DataZoneStandard, 2000 units = 2M TPM each):
+Current deployments (2000 units = 2M TPM each, both SKUs in both regions):
 
 | Region | Foundry resource               | Location       |
 |--------|--------------------------------|----------------|
 | `swe`  | `dev-qia-aila-foundry-swe-ai`  | swedencentral  |
 | `weu`  | `dev-qia-aila-foundry-weu-ai`  | westeurope     |
 
-Note: DataZoneStandard processes requests anywhere in the EU data zone, not
-necessarily in the resource's region. The region difference therefore mostly
+Note: DataZoneStandard processes requests anywhere in the EU data zone and
+GlobalStandard anywhere worldwide — not necessarily in the resource's region. The region difference therefore mostly
 reflects the network path and routing to the resource endpoint.
 
 ## Metrics
