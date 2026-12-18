@@ -9,16 +9,16 @@ public sealed class SingleTurnInvoker : IModelInvoker
     private readonly ChatCompletionOptions _options;
     private readonly ChatMessage[] _messages;
 
+    public string Region { get; }
     public string Deployment { get; }
     public string ReasoningEffort { get; }
     public BenchmarkScenario Scenario => BenchmarkScenario.SingleTurn;
-    public bool IsPriority { get; }
 
     public SingleTurnInvoker(BenchmarkCell cell, AzureOpenAIClient client)
     {
         Deployment = cell.DeploymentName;
         ReasoningEffort = cell.ReasoningEffort;
-        IsPriority = cell.IsPriority;
+        Region = cell.Region;
         _chatClient = client.GetChatClient(cell.DeploymentName);
         _options = ChatCompletionOptionsFactory.Create(cell.ReasoningEffort);
         _messages =

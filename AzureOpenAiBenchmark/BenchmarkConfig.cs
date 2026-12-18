@@ -6,8 +6,8 @@ public static class BenchmarkConfig
     public static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(25);
 
     /// <summary>
-    /// Delay between starting successive test cells that share the same underlying deployment.
-    /// Without this, all 6 cells for one deployment (3 reasoning efforts x 2 scenarios) fire
+    /// Delay between starting successive test cells that share the same underlying deployment
+    /// (same region + deployment name). Without this, all 6 cells for one deployment (3 reasoning efforts x 2 scenarios) fire
     /// their first calls in the same instant, competing for that one deployment's per-minute
     /// token quota right out of the gate.
     /// </summary>
@@ -15,10 +15,8 @@ public static class BenchmarkConfig
 
     public static readonly string[] DeploymentNames =
     [
-        "gpt-5.4",
-        "gpt-5.5",
-        "gpt-5.4-prio",
-        "gpt-5.5-prio",
+        "gpt-6-luna",
+        "gpt-6.1-terra",
     ];
 
     public static readonly string[] ReasoningEfforts = ["none", "low", "medium"];
@@ -43,9 +41,10 @@ public static class BenchmarkConfig
         _ => throw new InvalidOperationException($"Unknown scenario: {scenario}"),
     };
 
-    public static IEnumerable<BenchmarkCell> AllCells() =>
+    public static IEnumerable<BenchmarkCell> AllCells(IEnumerable<FoundryRegion> regions) =>
+        from region in regions
         from deploymentName in DeploymentNames
         from reasoningEffort in ReasoningEfforts
         from scenario in Enum.GetValues<BenchmarkScenario>()
-        select new BenchmarkCell(deploymentName, reasoningEffort, scenario);
+        select new BenchmarkCell(region.Name, deploymentName, reasoningEffort, scenario);
 }

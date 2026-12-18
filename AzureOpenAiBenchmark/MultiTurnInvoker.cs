@@ -13,16 +13,16 @@ public sealed class MultiTurnInvoker : IModelInvoker
     private readonly ChatClient _chatClient;
     private readonly ChatCompletionOptions _options;
 
+    public string Region { get; }
     public string Deployment { get; }
     public string ReasoningEffort { get; }
     public BenchmarkScenario Scenario => BenchmarkScenario.MultiTurn;
-    public bool IsPriority { get; }
 
     public MultiTurnInvoker(BenchmarkCell cell, AzureOpenAIClient client)
     {
         Deployment = cell.DeploymentName;
         ReasoningEffort = cell.ReasoningEffort;
-        IsPriority = cell.IsPriority;
+        Region = cell.Region;
         _chatClient = client.GetChatClient(cell.DeploymentName);
         _options = ChatCompletionOptionsFactory.Create(cell.ReasoningEffort);
     }

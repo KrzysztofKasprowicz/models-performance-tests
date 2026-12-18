@@ -8,15 +8,27 @@ var configuration = new ConfigurationBuilder()
     .AddUserSecrets(typeof(BenchmarkConfig).Assembly)
     .Build();
 
-var resourceName = configuration["AzureFoundry:ResourceName"]
-    ?? throw new InvalidOperationException("Missing user secret 'AzureFoundry:ResourceName'.");
+var regions = configuration.GetSection("AzureFoundry:Regions").GetChildren()
+    .Select(section => new FoundryRegion(section.Key, section.Value
+        ?? throw new InvalidOperationException($"User secret 'AzureFoundry:Regions:{section.Key}' has no resource name.")))
+    .ToArray();
 
-var foundryEndpoint = new Uri($"https://{resourceName}.services.ai.azure.com/");
+if (regions.Length == 0)
+{
+    throw new InvalidOperationException(
+        "Missing user secrets 'AzureFoundry:Regions:<region>' = '<foundry-resource-name>' (at least one region).");
+}
 
 TokenCredential credential = new AzureCliCredential();
-var openAiClient = new AzureOpenAIClient(foundryEndpoint, credential);
 
-var benchmarks = BenchmarkConfig.AllCells()
+// Force one sequential token acquisition before any concurrent work starts. Without this,
+// the first batch of concurrent calls each spawn their own "az account get-access-token"
+// subprocess and race on the Azure CLI's on-disk token cache lock file.
+await credential.GetTokenAsync(new TokenRequestContext(["https://cognitiveservices.azure.com/.default"]), default);
+
+var openAiClients = regions.ToDictionary(region => region.Name, region => new AzureOpenAIClient(region.Endpoint, credential));
+
+var benchmarks = BenchmarkConfig.AllCells(regions)
     .Select(cell => new ModelBenchmark(CreateInvoker(cell)))
     .ToArray();
 
@@ -30,7 +42,8 @@ var totalCalls = benchmarks.Sum(b =>
 });
 
 Console.WriteLine(
-    $"Starting: {benchmarks.Length} test cells (4 deployments x 3 reasoning efforts x 2 scenarios). " +
+    $"Starting: {benchmarks.Length} test cells ({regions.Length} regions x {BenchmarkConfig.DeploymentNames.Length} deployments x " +
+    $"{BenchmarkConfig.ReasoningEfforts.Length} reasoning efforts x {Enum.GetValues<BenchmarkScenario>().Length} scenarios). " +
     $"Total {totalCalls} billed requests.");
 
 var completed = 0;
@@ -45,7 +58,7 @@ void OnCallCompleted(ModelBenchmark benchmark, CallResult result)
         current = completed;
     }
 
-    var label = $"{benchmark.Deployment,-14} {benchmark.ReasoningEffort,-6} {benchmark.Scenario}";
+    var label = $"{benchmark.Region,-4} {benchmark.Deployment,-14} {benchmark.ReasoningEffort,-6} {benchmark.Scenario}";
     var status = result.FailedStatusCode.HasValue
         ? $"FAILED (HTTP {result.FailedStatusCode}) after {result.TotalResponseTime.TotalMilliseconds,8:F1} ms"
         : result.TimedOut
@@ -54,17 +67,18 @@ void OnCallCompleted(ModelBenchmark benchmark, CallResult result)
               $"Total={result.TotalResponseTime.TotalMilliseconds,8:F1} ms  " +
               $"Length={result.ResponseLength,5} chars";
 
-    Console.WriteLine($"[{current,4}/{totalCalls}] {label,-38} {status}");
+    Console.WriteLine($"[{current,4}/{totalCalls}] {label,-43} {status}");
 }
 
 var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
-var deploymentStartIndex = new Dictionary<string, int>();
+var deploymentStartIndex = new Dictionary<(string Region, string Deployment), int>();
 
 await Task.WhenAll(benchmarks.Select(b =>
 {
-    var index = deploymentStartIndex.TryGetValue(b.Deployment, out var n) ? n : 0;
-    deploymentStartIndex[b.Deployment] = index + 1;
+    var deploymentKey = (b.Region, b.Deployment);
+    var index = deploymentStartIndex.TryGetValue(deploymentKey, out var n) ? n : 0;
+    deploymentStartIndex[deploymentKey] = index + 1;
     var stagger = BenchmarkConfig.DeploymentStartStagger * index;
 
     var (iterations, callsPerIteration) = BenchmarkConfig.VolumeFor(b.Scenario);
@@ -90,13 +104,13 @@ var stats = benchmarks.Select(ModelStatistics.From).ToArray();
 StatisticsReporter.PrintConsole(stats);
 
 var outputDirectory = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "output");
-var pdfPath = PdfReportGenerator.Save(stats, stopwatch.Elapsed, DateTimeOffset.Now, resourceName, foundryEndpoint, outputDirectory);
+var pdfPath = PdfReportGenerator.Save(stats, stopwatch.Elapsed, DateTimeOffset.Now, regions, outputDirectory);
 Console.WriteLine();
 Console.WriteLine($"PDF report saved to: {Path.GetFullPath(pdfPath)}");
 
 IModelInvoker CreateInvoker(BenchmarkCell cell) => cell.Scenario switch
 {
-    BenchmarkScenario.SingleTurn => new SingleTurnInvoker(cell, openAiClient),
-    BenchmarkScenario.MultiTurn => new MultiTurnInvoker(cell, openAiClient),
+    BenchmarkScenario.SingleTurn => new SingleTurnInvoker(cell, openAiClients[cell.Region]),
+    BenchmarkScenario.MultiTurn => new MultiTurnInvoker(cell, openAiClients[cell.Region]),
     _ => throw new InvalidOperationException($"Unknown scenario: {cell.Scenario}"),
 };

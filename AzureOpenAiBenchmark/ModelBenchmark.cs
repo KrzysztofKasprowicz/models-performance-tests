@@ -9,7 +9,7 @@ public sealed class ModelBenchmark
     public string Deployment => _invoker.Deployment;
     public string ReasoningEffort => _invoker.ReasoningEffort;
     public BenchmarkScenario Scenario => _invoker.Scenario;
-    public bool IsPriority => _invoker.IsPriority;
+    public string Region => _invoker.Region;
     public IReadOnlyList<CallResult> Results => _results;
 
     public ModelBenchmark(IModelInvoker invoker)

@@ -1,11 +1,7 @@
 namespace AzureOpenAiBenchmark;
 
 /// <summary>
-/// One cell of the test matrix: a deployment, the reasoning effort to request, and the
-/// conversation shape to run. <see cref="IsPriority"/> is derived from the deployment name —
-/// any deployment ending in "-prio" automatically requests the priority service tier.
+/// One cell of the test matrix: the Foundry region (resource) to call, a deployment, the
+/// reasoning effort to request, and the conversation shape to run.
 /// </summary>
-public sealed record BenchmarkCell(string DeploymentName, string ReasoningEffort, BenchmarkScenario Scenario)
-{
-    public bool IsPriority => DeploymentName.EndsWith("-prio", StringComparison.Ordinal);
-}
+public sealed record BenchmarkCell(string Region, string DeploymentName, string ReasoningEffort, BenchmarkScenario Scenario);

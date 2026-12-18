@@ -4,10 +4,7 @@ namespace AzureOpenAiBenchmark;
 
 /// <summary>
 /// Builds <see cref="ChatCompletionOptions"/> for a benchmark cell: reasoning effort is always
-/// set (every cell in the matrix specifies one). The priority service tier is NOT set here —
-/// "-prio" deployments have it configured at the deployment level in Azure, which is enough on
-/// its own per https://learn.microsoft.com/azure/foundry/openai/concepts/priority-processing
-/// (deployment-level "priority" + request-level "auto" still routes to priority processing).
+/// set (every cell in the matrix specifies one).
 /// </summary>
 public static class ChatCompletionOptionsFactory
 {

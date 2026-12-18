@@ -15,8 +15,7 @@ public static class PdfReportGenerator
         IReadOnlyList<ModelStatistics> stats,
         TimeSpan wallClock,
         DateTimeOffset generatedAt,
-        string resourceName,
-        Uri endpoint,
+        IReadOnlyList<FoundryRegion> regions,
         string outputDirectory)
     {
         QuestPDF.Settings.License = LicenseType.Community;
@@ -35,7 +34,7 @@ public static class PdfReportGenerator
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Text("Azure OpenAI Priority Service Tier Benchmark")
+                    col.Item().Text("Azure OpenAI Cross-Region Latency Benchmark")
                         .FontSize(20).Bold().FontColor(PrimaryColor);
                     col.Item().Text(
                             $"Generated {generatedAt.LocalDateTime:yyyy-MM-dd HH:mm:ss} " +
@@ -47,12 +46,12 @@ public static class PdfReportGenerator
                 page.Content().PaddingVertical(15).Column(col =>
                 {
                     col.Spacing(20);
-                    BuildSummary(col.Item(), stats, wallClock, resourceName, endpoint);
+                    BuildSummary(col.Item(), stats, wallClock, regions);
 
                     foreach (var scenario in Enum.GetValues<BenchmarkScenario>())
                     {
                         var scenarioStats = stats.Where(s => s.Scenario == scenario)
-                            .OrderBy(s => s.Deployment).ThenBy(s => s.ReasoningEffort)
+                            .OrderBy(s => s.Deployment).ThenBy(s => s.ReasoningEffort).ThenBy(s => s.Region)
                             .ToArray();
 
                         if (scenarioStats.Length == 0)
@@ -60,6 +59,7 @@ public static class PdfReportGenerator
                             continue;
                         }
 
+                        BuildRegionComparisonSection(col.Item(), scenario, scenarioStats, regions);
                         BuildRankingSection(col.Item(), scenario, scenarioStats);
                         BuildDetailsSection(col.Item(), scenario, scenarioStats);
                     }
@@ -83,16 +83,17 @@ public static class PdfReportGenerator
         IContainer container,
         IReadOnlyList<ModelStatistics> stats,
         TimeSpan wallClock,
-        string resourceName,
-        Uri endpoint)
+        IReadOnlyList<FoundryRegion> regions)
     {
         container.Background(AccentColor).Padding(12).Column(col =>
         {
             col.Spacing(4);
             col.Item().Text("Configuration").FontSize(13).Bold().FontColor(PrimaryColor);
-            col.Item().Text($"Foundry resource: {resourceName}");
-            col.Item().Text($"Endpoint: {endpoint}");
-            col.Item().Text($"Test cells: {stats.Count} (deployments x reasoning effort x scenario)");
+            foreach (var region in regions)
+            {
+                col.Item().Text($"Region {region.Name}: {region.ResourceName} ({region.Endpoint})");
+            }
+            col.Item().Text($"Test cells: {stats.Count} (regions x deployments x reasoning effort x scenario)");
             col.Item().Text(
                 $"Single-turn volume: {BenchmarkConfig.SingleTurnIterations} iterations x " +
                 $"{BenchmarkConfig.SingleTurnCallsPerIteration} parallel calls");
@@ -106,6 +107,70 @@ public static class PdfReportGenerator
             col.Item().Text($"Timed-out calls: {stats.Sum(s => s.TimedOutCount)}");
             col.Item().Text($"Failed calls (rate-limited/transient errors): {stats.Sum(s => s.FailedCount)}");
             col.Item().Text($"Wall-clock duration: {wallClock.TotalSeconds:F1} s");
+        });
+    }
+
+    private static void BuildRegionComparisonSection(
+        IContainer container,
+        BenchmarkScenario scenario,
+        IReadOnlyList<ModelStatistics> stats,
+        IReadOnlyList<FoundryRegion> regions)
+    {
+        if (regions.Count < 2)
+        {
+            return;
+        }
+
+        var baseline = regions[0].Name;
+        var otherRegions = regions.Skip(1).Select(r => r.Name).ToArray();
+        var columns = regions.SelectMany(r => new[] { $"{r.Name} TTFT", $"{r.Name} Total" })
+            .Concat(otherRegions.SelectMany(r => new[] { $"Δ {r} TTFT", $"Δ {r} Total" }))
+            .ToArray();
+
+        container.Column(col =>
+        {
+            col.Spacing(8);
+            col.Item().Text($"{scenario} — Region comparison (P50 ms, Δ vs {baseline})")
+                .FontSize(13).Bold().FontColor(PrimaryColor);
+            col.Item().Table(table =>
+            {
+                table.ColumnsDefinition(c =>
+                {
+                    c.RelativeColumn(3);
+                    foreach (var _ in columns)
+                    {
+                        c.RelativeColumn(1.4f);
+                    }
+                });
+
+                table.Header(header =>
+                {
+                    header.Cell().Background(HeaderRowColor).Padding(5).Text("Model / effort").Bold().FontSize(9);
+                    foreach (var label in columns)
+                    {
+                        header.Cell().Background(HeaderRowColor).Padding(5).AlignRight().Text(label).Bold().FontSize(9);
+                    }
+                });
+
+                foreach (var group in stats.GroupBy(s => (s.Deployment, s.ReasoningEffort)))
+                {
+                    var byRegion = group.ToDictionary(s => s.Region);
+                    var values = regions.SelectMany(r => new[] { byRegion[r.Name].TtftMs.P50, byRegion[r.Name].TotalMs.P50 })
+                        .Select(v => v.ToString("F1"))
+                        .Concat(otherRegions.SelectMany(r => new[]
+                        {
+                            byRegion[r].TtftMs.P50 - byRegion[baseline].TtftMs.P50,
+                            byRegion[r].TotalMs.P50 - byRegion[baseline].TotalMs.P50,
+                        }).Select(v => v.ToString("+0.0;-0.0")));
+
+                    table.Cell().BorderTop(1).BorderColor(BorderColor).Padding(4)
+                        .Text($"{group.Key.Deployment} / {group.Key.ReasoningEffort}").FontSize(9).Bold();
+                    foreach (var value in values)
+                    {
+                        table.Cell().BorderTop(1).BorderColor(BorderColor).Padding(4).AlignRight().Text(value).FontSize(9);
+                    }
+                }
+            });
         });
     }
 
@@ -208,7 +273,7 @@ public static class PdfReportGenerator
         });
     }
 
-    private static string Label(ModelStatistics s) => $"{s.Deployment} / {s.ReasoningEffort}";
+    private static string Label(ModelStatistics s) => $"{s.Region} / {s.Deployment} / {s.ReasoningEffort}";
 
     private static void AppendMetricRow(
         TableDescriptor table,
